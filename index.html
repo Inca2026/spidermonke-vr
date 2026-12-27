@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Spidermonke VR - Gorilla Locomotion Test</title>
+  <title>Spidermonke VR</title>
   <style>
     body { margin: 0; overflow: hidden; background: #111; color: white; font-family: sans-serif; }
     #hud { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; max-width: 340px; }
@@ -18,27 +18,23 @@
 </head>
 <body>
   <div id="hud">
-    <h2>Spidermonke VR - Baseplate</h2>
-    <p><strong>Tap the VR goggles icon in the bottom-right corner to enter VR!</strong></p>
-    <p>• <strong>Floor Walk/Run:</strong> Push down and back against the grid floor with your hands.</p>
-    <p>• <strong>Wall Climb/Bounce:</strong> Push off any wall or ramp with your palms.</p>
+    <h2>Spidermonke VR</h2>
+    <p><strong>Tap the VR goggles icon in the bottom-right corner to play!</strong></p>
+    <p>• <strong>Standing Mode:</strong> Push off the floor or walls with your hands.</p>
   </div>
 
   <a-scene id="scene" webxr="requiredFeatures: hand-tracking; optionalFeatures: local-floor" background="color: #87CEEB">
-    <a-light type="ambient" color="#CCC"></a-light>
-    <a-light type="directional" color="#FFF" intensity="0.8" position="2 6 3"></a-light>
+    <a-light type="ambient" color="#DDD"></a-light>
+    <a-light type="directional" color="#FFF" intensity="0.9" position="2 6 3"></a-light>
 
-    <!-- Unity-Style Grid Baseplate -->
-    <a-plane id="floor" position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#3a3f47" class="collidable"></a-plane>
-    
+    <!-- Fallback Floor & Custom baseplate.glb -->
+    <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#3a3f47" class="collidable"></a-plane>
+    <a-gltf-model id="custom-baseplate" src="baseplate.glb" position="0 0.01 0" class="collidable"></a-gltf-model>
 
-    <!-- Practice Walls & Climbing Ramps -->
+    <!-- Practice Walls -->
     <a-box position="0 2 -6" width="8" height="4" depth="1" color="#E53935" class="collidable"></a-box>
     <a-box position="-6 3 -10" rotation="0 35 0" width="8" height="6" depth="1" color="#1E88E5" class="collidable"></a-box>
     <a-box position="6 3 -10" rotation="0 -35 0" width="8" height="6" depth="1" color="#FFB300" class="collidable"></a-box>
-    <a-box position="0 1.2 -3" rotation="-25 0 0" width="4" height="0.5" depth="4" color="#43A047" class="collidable"></a-box>
-    <a-box position="-10 4 0" width="1" height="8" depth="12" color="#8E24AA" class="collidable"></a-box>
-    <a-box position="10 4 0" width="1" height="8" depth="12" color="#00897B" class="collidable"></a-box>
   </a-scene>
   <script>
     window.PlayerPhysics = {
@@ -48,54 +44,62 @@
     window.addEventListener('DOMContentLoaded', () => {
       const scene = document.getElementById('scene');
 
-      // Draw Unity-style grid lines on the baseplate
-      const gridContainer = document.getElementById('grid-lines');
+      // Add Grid Lines safely via Three.js
       const gridHelper = new THREE.GridHelper(100, 50, 0x888888, 0x555555);
-      gridHelper.position.y = 0.01;
-      gridContainer.object3D.add(gridHelper);
+      gridHelper.position.y = 0.02;
+      scene.object3D.add(gridHelper);
 
-      // Build Player Rig & Tracked Hands
+      // Build Player Rig (Camera at 0,0,0 because Standing Mode tracks real height automatically)
       const rig = document.createElement('a-entity');
       rig.setAttribute('id', 'rig');
       rig.setAttribute('gorilla-body', '');
 
       const cam = document.createElement('a-camera');
       cam.setAttribute('id', 'head');
-      cam.setAttribute('position', '0 1.6 0');
+      cam.setAttribute('position', '0 0 0');
       rig.appendChild(cam);
 
       ['left', 'right'].forEach(side => {
         const hand = document.createElement('a-entity');
         hand.setAttribute('id', side + '-hand');
-        hand.setAttribute('hand-tracking-controls', 'hand: ' + side);
+        hand.setAttribute('hand-tracking-controls', 'hand: ' + side + '; modelStyle: mesh');
         hand.setAttribute('gorilla-hand', 'hand: ' + side);
+
+        // Attach your custom hand.glb model to each tracked hand
+        const customHand = document.createElement('a-gltf-model');
+        customHand.setAttribute('src', 'hand.glb');
+        // Mirror the model on the left hand if it was modeled as a right hand
+        if (side === 'left') customHand.setAttribute('scale', '-1 1 1');
+        hand.appendChild(customHand);
+
+        // Backup Palm Sphere so you always see your hands immediately
+        const palm = document.createElement('a-sphere');
+        palm.setAttribute('radius', '0.045');
+        palm.setAttribute('color', '#8B5A2B');
+        hand.appendChild(palm);
+
         rig.appendChild(hand);
       });
 
       scene.appendChild(rig);
     });
 
-    // 1. PLAYER BODY GRAVITY, COLLISION & MOMENTUM
+    // 1. PLAYER BODY GRAVITY & COLLISION
     AFRAME.registerComponent('gorilla-body', {
       tick: function (time, delta) {
         let dt = Math.min(delta / 1000, 0.04);
         let pos = this.el.object3D.position;
         let vel = window.PlayerPhysics.velocity;
 
-        // Apply Gravity
         vel.y += -16.0 * dt;
-
-        // Move Rig
         pos.addScaledVector(vel, dt);
 
-        // Floor Collision
         if (pos.y <= 0) {
           pos.y = 0;
           if (vel.y < 0) vel.y = 0;
           vel.x *= 0.80;
           vel.z *= 0.80;
         } else {
-          // Slight air resistance
           vel.x *= 0.99;
           vel.z *= 0.99;
         }
@@ -120,18 +124,23 @@
         if (dt <= 0) return;
         if (this.cooldown > 0) this.cooldown -= dt;
 
-        // Get actual tracked wrist/palm world position from WebXR hand mesh if available
-        let handMesh = this.el.getObject3D('mesh');
-        if (handMesh) {
-          handMesh.getWorldPosition(this.worldPos);
-        } else {
-          this.el.object3D.getWorldPosition(this.worldPos);
+        // Read actual WebXR wrist joint if available, otherwise use entity position
+        let sceneEl = this.el.sceneEl;
+        let frame = sceneEl.frame;
+        let refSpace = sceneEl.renderer && sceneEl.renderer.xr.getReferenceSpace();
+        let tracked = this.el.components['tracked-controls'];
+        let handInput = tracked && tracked.controller && tracked.controller.hand;
+
+        if (frame && refSpace && handInput && handInput.get('wrist')) {
+          let pose = frame.getJointPose(handInput.get('wrist'), refSpace);
+          if (pose) {
+            this.el.object3D.position.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
+            this.el.object3D.quaternion.set(pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w);
+          }
         }
 
-        // Convert world hand position into Rig-local space so rig movement doesn't create fake velocity
-        let rig = document.getElementById('rig');
-        this.currLocalPos.copy(this.worldPos);
-        rig.object3D.worldToLocal(this.currLocalPos);
+        this.currLocalPos.copy(this.el.object3D.position);
+        this.el.object3D.getWorldPosition(this.worldPos);
 
         if (!this.hasPrev) {
           this.prevLocalPos.copy(this.currLocalPos);
@@ -144,12 +153,13 @@
 
         if (this.cooldown > 0) return;
 
+        let rig = document.getElementById('rig');
         let rigPos = rig.object3D.position;
         let vel = window.PlayerPhysics.velocity;
         let collidables = Array.from(document.querySelectorAll('.collidable')).map(el => el.object3D);
 
-        // A. FLOOR PUSH: Hand is touching/near floor (y <= 0.16) and moving downward
-        if (this.worldPos.y <= 0.16 && this.localVel.y < -0.35) {
+        // Floor Push
+        if (this.worldPos.y <= 0.18 && this.localVel.y < -0.35) {
           vel.x = -this.localVel.x * 1.65;
           vel.y = Math.min(Math.max(-this.localVel.y * 1.35, 2.8), 9.0);
           vel.z = -this.localVel.z * 1.65;
@@ -158,7 +168,7 @@
           return;
         }
 
-        // B. WALL & RAMP PUSH: Check 6 directions around the hand
+        // Wall Push
         let dirs = [
           new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
           new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
@@ -167,9 +177,8 @@
 
         for (let dir of dirs) {
           this.raycaster.set(this.worldPos, dir);
-          this.raycaster.far = 0.18;
-          let hits = this.raycaster.intersectObjects(collidables, true);
-          if (hits.length > 0 && this.localVel.length() > 0.45) {
+          this.raycaster.far = 0.20;
+          if (this.raycaster.intersectObjects(collidables, true).length > 0 && this.localVel.length() > 0.45) {
             vel.x = -this.localVel.x * 1.55;
             vel.y = Math.min(Math.max(-this.localVel.y * 1.35, 2.5), 9.0);
             vel.z = -this.localVel.z * 1.55;
