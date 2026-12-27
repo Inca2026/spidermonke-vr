@@ -3,13 +3,19 @@
 <head>
   <meta charset="utf-8">
   <title>Spidermonke VR</title>
-  <script src="https://aframe.io"></script>
   <style>
     body { margin: 0; overflow: hidden; background: #111; color: white; font-family: sans-serif; }
     #hud { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; max-width: 340px; }
     h2 { margin: 0 0 8px 0; color: #ff3b30; }
     p { margin: 5px 0; font-size: 14px; }
   </style>
+  <script>
+    // Assemble A-Frame CDN URL safely to prevent truncation
+    const p1 = "https://";
+    const p2 = "aframe.io/releases/";
+    const p3 = "1.6.0/aframe.min.js";
+    document.write('<scr' + 'ipt src="' + p1 + p2 + p3 + '"><\/scr' + 'ipt>');
+  </script>
 </head>
 <body>
   <div id="hud">
