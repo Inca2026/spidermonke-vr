@@ -2,11 +2,11 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Spidermonke VR</title>
+  <title>Spidermonke VR - Gorilla Locomotion Test</title>
   <style>
     body { margin: 0; overflow: hidden; background: #111; color: white; font-family: sans-serif; }
-    #hud { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; max-width: 360px; }
-    h2 { margin: 0 0 8px 0; color: #ff3b30; }
+    #hud { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; max-width: 340px; }
+    h2 { margin: 0 0 8px 0; color: #4CAF50; }
     p { margin: 5px 0; font-size: 14px; }
   </style>
   <script>
@@ -18,41 +18,46 @@
 </head>
 <body>
   <div id="hud">
-    <h2>Spidermonke VR</h2>
-    <p><strong>Tap the VR goggles icon in the bottom-right corner to play!</strong></p>
-    <p>• <strong>Gorilla Walk:</strong> Push off the ground or walls with your palms.</p>
-    <p>• <strong>Shoot/Swing:</strong> Make the Spidey/Rock-On sign (Index + Pinky out).</p>
-    <p>• <strong>Web Jump:</strong> Yank 1 web hand toward your chest to vault upward.</p>
-    <p>• <strong>2-Hand Web Dash:</strong> Shoot 2 webs and yank BOTH hands back to launch!</p>
+    <h2>Spidermonke VR - Baseplate</h2>
+    <p><strong>Tap the VR goggles icon in the bottom-right corner to enter VR!</strong></p>
+    <p>• <strong>Floor Walk/Run:</strong> Push down and back against the grid floor with your hands.</p>
+    <p>• <strong>Wall Climb/Bounce:</strong> Push off any wall or ramp with your palms.</p>
   </div>
 
   <a-scene id="scene" webxr="requiredFeatures: hand-tracking; optionalFeatures: local-floor" background="color: #87CEEB">
-    <a-light type="ambient" color="#BBB"></a-light>
-    <a-light type="directional" color="#FFF" intensity="0.8" position="-1 4 2"></a-light>
+    <a-light type="ambient" color="#CCC"></a-light>
+    <a-light type="directional" color="#FFF" intensity="0.8" position="2 6 3"></a-light>
 
-    <!-- Ground & Playground -->
-    <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#4CAF50" class="collidable"></a-plane>
-    <a-box position="0 1.5 -5" width="6" height="3" depth="1" color="#795548" class="collidable"></a-box>
-    <a-box position="-5 3 -8" rotation="0 30 0" width="6" height="6" depth="1" color="#607D8B" class="collidable"></a-box>
-    <a-box position="5 4 -8" rotation="0 -30 0" width="6" height="8" depth="1" color="#607D8B" class="collidable"></a-box>
-    <a-box position="-10 10 -15" width="4" height="20" depth="4" color="#E53935" class="collidable"></a-box>
-    <a-box position="10 12 -15" width="4" height="24" depth="4" color="#1E88E5" class="collidable"></a-box>
-    <a-box position="0 16 -22" width="18" height="2" depth="2" color="#FFB300" class="collidable"></a-box>
-    <a-box position="-14 10 -30" width="5" height="22" depth="5" color="#8E24AA" class="collidable"></a-box>
-    <a-box position="14 10 -30" width="5" height="22" depth="5" color="#00897B" class="collidable"></a-box>
+    <!-- Unity-Style Grid Baseplate -->
+    <a-plane id="floor" position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#3a3f47" class="collidable"></a-plane>
+    
+
+    <!-- Practice Walls & Climbing Ramps -->
+    <a-box position="0 2 -6" width="8" height="4" depth="1" color="#E53935" class="collidable"></a-box>
+    <a-box position="-6 3 -10" rotation="0 35 0" width="8" height="6" depth="1" color="#1E88E5" class="collidable"></a-box>
+    <a-box position="6 3 -10" rotation="0 -35 0" width="8" height="6" depth="1" color="#FFB300" class="collidable"></a-box>
+    <a-box position="0 1.2 -3" rotation="-25 0 0" width="4" height="0.5" depth="4" color="#43A047" class="collidable"></a-box>
+    <a-box position="-10 4 0" width="1" height="8" depth="12" color="#8E24AA" class="collidable"></a-box>
+    <a-box position="10 4 0" width="1" height="8" depth="12" color="#00897B" class="collidable"></a-box>
   </a-scene>
   <script>
-    window.SpiderMonkeState = {
-      velocity: new THREE.Vector3(0, 0, 0),
-      leftWeb: { active: false, anchor: new THREE.Vector3(), length: 0, pulling: false },
-      rightWeb: { active: false, anchor: new THREE.Vector3(), length: 0, pulling: false }
+    window.PlayerPhysics = {
+      velocity: new THREE.Vector3(0, 0, 0)
     };
 
     window.addEventListener('DOMContentLoaded', () => {
       const scene = document.getElementById('scene');
+
+      // Draw Unity-style grid lines on the baseplate
+      const gridContainer = document.getElementById('grid-lines');
+      const gridHelper = new THREE.GridHelper(100, 50, 0x888888, 0x555555);
+      gridHelper.position.y = 0.01;
+      gridContainer.object3D.add(gridHelper);
+
+      // Build Player Rig & Tracked Hands
       const rig = document.createElement('a-entity');
       rig.setAttribute('id', 'rig');
-      rig.setAttribute('spidermonke-physics', '');
+      rig.setAttribute('gorilla-body', '');
 
       const cam = document.createElement('a-camera');
       cam.setAttribute('id', 'head');
@@ -63,72 +68,42 @@
         const hand = document.createElement('a-entity');
         hand.setAttribute('id', side + '-hand');
         hand.setAttribute('hand-tracking-controls', 'hand: ' + side);
-        hand.setAttribute('spidermonke-hand', 'hand: ' + side);
+        hand.setAttribute('gorilla-hand', 'hand: ' + side);
         rig.appendChild(hand);
-
-        const line = document.createElement('a-entity');
-        line.setAttribute('id', side + '-web-line');
-        scene.appendChild(line);
-
-        const dot = document.createElement('a-sphere');
-        dot.setAttribute('id', side + '-aim-dot');
-        dot.setAttribute('radius', '0.12');
-        dot.setAttribute('color', '#FF3B30');
-        dot.setAttribute('visible', 'false');
-        scene.appendChild(dot);
       });
 
       scene.appendChild(rig);
     });
 
-    AFRAME.registerComponent('spidermonke-physics', {
+    // 1. PLAYER BODY GRAVITY, COLLISION & MOMENTUM
+    AFRAME.registerComponent('gorilla-body', {
       tick: function (time, delta) {
         let dt = Math.min(delta / 1000, 0.04);
         let pos = this.el.object3D.position;
-        let vel = window.SpiderMonkeState.velocity;
-        let left = window.SpiderMonkeState.leftWeb;
-        let right = window.SpiderMonkeState.rightWeb;
+        let vel = window.PlayerPhysics.velocity;
 
-        // 2-HANDED WEB DASH (Both webs active + both hands yanked toward chest)
-        if (left.active && right.active && left.pulling && right.pulling) {
-          let midAnchor = new THREE.Vector3().addVectors(left.anchor, right.anchor).multiplyScalar(0.5);
-          let dashDir = new THREE.Vector3().subVectors(midAnchor, pos).normalize();
-          vel.copy(dashDir).multiplyScalar(24);
-          vel.y += 4.5;
-          left.active = false; right.active = false;
-          left.pulling = false; right.pulling = false;
-        }
+        // Apply Gravity
+        vel.y += -16.0 * dt;
 
-        // Gravity
-        vel.y += -15.0 * dt;
-
-        // Pendulum Web Swinging
-        [left, right].forEach(web => {
-          if (web.active) {
-            let toAnchor = new THREE.Vector3().subVectors(web.anchor, pos);
-            let dist = toAnchor.length();
-            if (dist > web.length) {
-              let dir = toAnchor.normalize();
-              pos.addScaledVector(dir, dist - web.length);
-              let radialVel = vel.dot(dir);
-              if (radialVel < 0) vel.addScaledVector(dir, -radialVel * 1.04);
-            }
-          }
-        });
-
+        // Move Rig
         pos.addScaledVector(vel, dt);
 
-        // Clean Floor Stop (No bouncing)
+        // Floor Collision
         if (pos.y <= 0) {
           pos.y = 0;
           if (vel.y < 0) vel.y = 0;
-          vel.x *= 0.82; vel.z *= 0.82;
+          vel.x *= 0.80;
+          vel.z *= 0.80;
         } else {
-          vel.x *= 0.99; vel.z *= 0.99;
+          // Slight air resistance
+          vel.x *= 0.99;
+          vel.z *= 0.99;
         }
       }
     });
-    AFRAME.registerComponent('spidermonke-hand', {
+
+    // 2. GORILLA HAND PUSH LOGIC
+    AFRAME.registerComponent('gorilla-hand', {
       schema: { hand: { type: 'string', default: 'left' } },
       init: function () {
         this.raycaster = new THREE.Raycaster();
@@ -136,119 +111,71 @@
         this.currLocalPos = new THREE.Vector3();
         this.localVel = new THREE.Vector3();
         this.worldPos = new THREE.Vector3();
-        this.webKey = this.data.hand + 'Web';
-        this.otherWebKey = (this.data.hand === 'left' ? 'right' : 'left') + 'Web';
-        this.pushCooldown = 0;
-      },
-
-      getJointPos: function (frame, refSpace, handInput, jointName) {
-        let joint = handInput.get(jointName);
-        if (!joint) return null;
-        let pose = frame.getJointPose(joint, refSpace);
-        return pose ? new THREE.Vector3(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z) : null;
+        this.hasPrev = false;
+        this.cooldown = 0;
       },
 
       tick: function (time, delta) {
         let dt = Math.min(delta / 1000, 0.04);
         if (dt <= 0) return;
-        if (this.pushCooldown > 0) this.pushCooldown -= dt;
+        if (this.cooldown > 0) this.cooldown -= dt;
 
-        this.currLocalPos.copy(this.el.object3D.position);
+        // Get actual tracked wrist/palm world position from WebXR hand mesh if available
+        let handMesh = this.el.getObject3D('mesh');
+        if (handMesh) {
+          handMesh.getWorldPosition(this.worldPos);
+        } else {
+          this.el.object3D.getWorldPosition(this.worldPos);
+        }
+
+        // Convert world hand position into Rig-local space so rig movement doesn't create fake velocity
+        let rig = document.getElementById('rig');
+        this.currLocalPos.copy(this.worldPos);
+        rig.object3D.worldToLocal(this.currLocalPos);
+
+        if (!this.hasPrev) {
+          this.prevLocalPos.copy(this.currLocalPos);
+          this.hasPrev = true;
+          return;
+        }
+
         this.localVel.subVectors(this.currLocalPos, this.prevLocalPos).divideScalar(dt);
         this.prevLocalPos.copy(this.currLocalPos);
-        this.el.object3D.getWorldPosition(this.worldPos);
 
-        let isSpidey = false;
-        let shootDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.el.object3D.getWorldQuaternion(new THREE.Quaternion()));
-        let sceneEl = this.el.sceneEl;
-        let frame = sceneEl.frame;
-        let refSpace = sceneEl.renderer.xr.getReferenceSpace();
-        let trackedControls = this.el.components['tracked-controls'];
-        let handInput = trackedControls && trackedControls.controller && trackedControls.controller.hand;
+        if (this.cooldown > 0) return;
 
-        if (frame && refSpace && handInput) {
-          let wrist = this.getJointPos(frame, refSpace, handInput, 'wrist');
-          let indexTip = this.getJointPos(frame, refSpace, handInput, 'index-finger-tip');
-          let middleTip = this.getJointPos(frame, refSpace, handInput, 'middle-finger-tip');
-          let ringTip = this.getJointPos(frame, refSpace, handInput, 'ring-finger-tip');
-          let pinkyTip = this.getJointPos(frame, refSpace, handInput, 'pinky-finger-tip');
-          let middleMeta = this.getJointPos(frame, refSpace, handInput, 'middle-finger-metacarpal');
-
-          if (wrist && indexTip && middleTip && ringTip && pinkyTip) {
-            let dI = wrist.distanceTo(indexTip), dM = wrist.distanceTo(middleTip);
-            let dR = wrist.distanceTo(ringTip), dP = wrist.distanceTo(pinkyTip);
-            isSpidey = (dI > 0.125 && dP > 0.115 && dM < 0.115 && dR < 0.115);
-            if (middleMeta) shootDir.subVectors(middleMeta, wrist).normalize();
-          }
-        }
-
-        let rigPos = document.getElementById('rig').object3D.position;
-        let vel = window.SpiderMonkeState.velocity;
+        let rigPos = rig.object3D.position;
+        let vel = window.PlayerPhysics.velocity;
         let collidables = Array.from(document.querySelectorAll('.collidable')).map(el => el.object3D);
 
-        // 1. GORILLA TAG LOCOMOTION
-        if (this.pushCooldown <= 0) {
-          if (this.worldPos.y <= 0.18 && this.localVel.y < -0.45) {
-            vel.set(-this.localVel.x * 1.6, Math.min(Math.max(-this.localVel.y * 1.4, 3.0), 9.5), -this.localVel.z * 1.6);
-            rigPos.y += 0.04;
-            this.pushCooldown = 0.18;
-          } else {
-            for (let dir of [new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0), new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1)]) {
-              this.raycaster.set(this.worldPos, dir);
-              this.raycaster.far = 0.22;
-              if (this.raycaster.intersectObjects(collidables, true).length > 0 && this.localVel.length() > 0.6) {
-                vel.set(-this.localVel.x * 1.5, Math.max(-this.localVel.y * 1.4, 3.2), -this.localVel.z * 1.5);
-                this.pushCooldown = 0.18;
-                break;
-              }
-            }
+        // A. FLOOR PUSH: Hand is touching/near floor (y <= 0.16) and moving downward
+        if (this.worldPos.y <= 0.16 && this.localVel.y < -0.35) {
+          vel.x = -this.localVel.x * 1.65;
+          vel.y = Math.min(Math.max(-this.localVel.y * 1.35, 2.8), 9.0);
+          vel.z = -this.localVel.z * 1.65;
+          rigPos.y += 0.03;
+          this.cooldown = 0.15;
+          return;
+        }
+
+        // B. WALL & RAMP PUSH: Check 6 directions around the hand
+        let dirs = [
+          new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0),
+          new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0),
+          new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)
+        ];
+
+        for (let dir of dirs) {
+          this.raycaster.set(this.worldPos, dir);
+          this.raycaster.far = 0.18;
+          let hits = this.raycaster.intersectObjects(collidables, true);
+          if (hits.length > 0 && this.localVel.length() > 0.45) {
+            vel.x = -this.localVel.x * 1.55;
+            vel.y = Math.min(Math.max(-this.localVel.y * 1.35, 2.5), 9.0);
+            vel.z = -this.localVel.z * 1.55;
+            this.cooldown = 0.15;
+            break;
           }
-        }
-
-        // 2. WEB SLINGING & 1-HAND WEB JUMP
-        let web = window.SpiderMonkeState[this.webKey];
-        let otherWeb = window.SpiderMonkeState[this.otherWebKey];
-        let lineEl = document.getElementById(this.data.hand + '-web-line');
-        let dotEl = document.getElementById(this.data.hand + '-aim-dot');
-
-        this.raycaster.set(this.worldPos, shootDir);
-        this.raycaster.far = 55;
-        let hits = this.raycaster.intersectObjects(collidables, true);
-
-        if (!web.active && hits.length > 0 && dotEl) {
-          dotEl.setAttribute('visible', 'true');
-          dotEl.object3D.position.copy(hits[0].point);
-        } else if (dotEl) {
-          dotEl.setAttribute('visible', 'false');
-        }
-
-        if (isSpidey) {
-          if (!web.active && hits.length > 0) {
-            web.active = true;
-            web.anchor.copy(hits[0].point);
-            web.length = Math.max(rigPos.distanceTo(web.anchor) * 0.92, 1.5);
-          } else if (web.active) {
-            let headLocal = document.getElementById('head').object3D.position;
-            let toChest = new THREE.Vector3().subVectors(headLocal, this.currLocalPos).normalize();
-            web.pulling = (this.localVel.dot(toChest) > 1.5);
-
-            if (web.pulling && !otherWeb.active) {
-              vel.y = Math.max(vel.y + 8.5, 9.5);
-              let fwd = new THREE.Vector3().subVectors(web.anchor, rigPos).setY(0).normalize();
-              vel.addScaledVector(fwd, 5.0);
-              web.active = false;
-              web.pulling = false;
-            }
-          }
-        } else {
-          web.active = false;
-          web.pulling = false;
-        }
-
-        if (web.active && lineEl) {
-          lineEl.setAttribute('line', { start: this.worldPos, end: web.anchor, color: '#FFFFFF' });
-        } else if (lineEl) {
-          lineEl.removeAttribute('line');
         }
       }
     });
