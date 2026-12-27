@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Spidermonke VR</title>
+  <script src="https://aframe.io"></script>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; color: white; font-family: sans-serif; }
+    #hud { position: absolute; top: 15px; left: 15px; z-index: 10; background: rgba(0,0,0,0.75); padding: 15px; border-radius: 8px; max-width: 340px; }
+    h2 { margin: 0 0 8px 0; color: #ff3b30; }
+    p { margin: 5px 0; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h2>Spidermonke VR</h2>
+    <p><strong>Tap the VR goggles icon in the bottom-right corner to play!</strong></p>
+    <p>• <strong>Gorilla Walk:</strong> Push off the green floor or walls.</p>
+    <p>• <strong>Shoot/Swing:</strong> Make the Spidey/Rock-On sign (Index + Pinky out).</p>
+    <p>• <strong>Web Zip:</strong> Yank your hand toward your chest while swinging.</p>
+    <p>• <strong>Web Jump:</strong> Make a fist with your other hand while swinging.</p>
+  </div>
+
+  <a-scene id="scene" webxr="requiredFeatures: hand-tracking; optionalFeatures: local-floor" background="color: #87CEEB">
+    <a-light type="ambient" color="#BBB"></a-light>
+    <a-light type="directional" color="#FFF" intensity="0.8" position="-1 4 2"></a-light>
+
+    <!-- Ground & Playground -->
+    <a-plane position="0 0 0" rotation="-90 0 0" width="80" height="80" color="#4CAF50" class="collidable"></a-plane>
+    <a-box position="0 1.5 -5" width="6" height="3" depth="1" color="#795548" class="collidable"></a-box>
+    <a-box position="-5 3 -8" rotation="0 30 0" width="6" height="6" depth="1" color="#607D8B" class="collidable"></a-box>
+    <a-box position="5 4 -8" rotation="0 -30 0" width="6" height="8" depth="1" color="#607D8B" class="collidable"></a-box>
+    <a-box position="-10 10 -15" width="4" height="20" depth="4" color="#E53935" class="collidable"></a-box>
+    <a-box position="10 12 -15" width="4" height="24" depth="4" color="#1E88E5" class="collidable"></a-box>
+    <a-box position="0 16 -22" width="18" height="2" depth="2" color="#FFB300" class="collidable"></a-box>
+  </a-scene>
+  <script>
+    window.SpiderMonkeState = {
+      velocity: new THREE.Vector3(0, 0, 0),
+      leftWeb: { active: false, anchor: new THREE.Vector3(), length: 0 },
+      rightWeb: { active: false, anchor: new THREE.Vector3(), length: 0 }
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const scene = document.getElementById('scene');
+      const rig = document.createElement('a-entity');
+      rig.setAttribute('id', 'rig');
+      rig.setAttribute('spidermonke-physics', '');
+
+      const cam = document.createElement('a-camera');
+      cam.setAttribute('id', 'head');
+      cam.setAttribute('position', '0 1.6 0');
+      rig.appendChild(cam);
+
+      ['left', 'right'].forEach(side => {
+        const hand = document.createElement('a-entity');
+        hand.setAttribute('id', side + '-hand');
+        hand.setAttribute('hand-tracking-controls', 'hand: ' + side);
+        hand.setAttribute('spidermonke-hand', 'hand: ' + side);
+        rig.appendChild(hand);
+
+        const line = document.createElement('a-entity');
+        line.setAttribute('id', side + '-web-line');
+        scene.appendChild(line);
+      });
+
+      scene.appendChild(rig);
+    });
+
+    AFRAME.registerComponent('spidermonke-physics', {
+      tick: function (time, delta) {
+        let dt = Math.min(delta / 1000, 0.05);
+        let pos = this.el.object3D.position;
+        let vel = window.SpiderMonkeState.velocity;
+        vel.y += -14.0 * dt;
+
+        ['leftWeb', 'rightWeb'].forEach(side => {
+          let web = window.SpiderMonkeState[side];
+          if (web.active) {
+            let toAnchor = new THREE.Vector3().subVectors(web.anchor, pos);
+            let dist = toAnchor.length();
+            if (dist > web.length) {
+              let dir = toAnchor.normalize();
+              pos.addScaledVector(dir, dist - web.length);
+              let radialVel = vel.dot(dir);
+              if (radialVel < 0) vel.addScaledVector(dir, -radialVel * 1.05);
+            }
+          }
+        });
+
+        pos.addScaledVector(vel, dt);
+        if (pos.y <= 0) {
+          pos.y = 0;
+          if (vel.y < 0) vel.y = 0;
+          vel.x *= 0.85; vel.z *= 0.85;
+        } else {
+          vel.x *= 0.985; vel.z *= 0.985;
+        }
+      }
+    });
+
+    AFRAME.registerComponent('spidermonke-hand', {
+      schema: { hand: { type: 'string', default: 'left' } },
+      init: function () {
+        this.raycaster = new THREE.Raycaster();
+        this.prevWorldPos = new THREE.Vector3();
+        this.currWorldPos = new THREE.Vector3();
+        this.handVel = new THREE.Vector3();
+        this.webKey = this.data.hand + 'Web';
+        this.otherWebKey = (this.data.hand === 'left' ? 'right' : 'left') + 'Web';
+      },
+      tick: function (time, delta) {
+        let dt = Math.min(delta / 1000, 0.05);
+        if (dt <= 0) return;
+
+        this.el.object3D.getWorldPosition(this.currWorldPos);
+        this.handVel.subVectors(this.currWorldPos, this.prevWorldPos).divideScalar(dt);
+        this.prevWorldPos.copy(this.currWorldPos);
+
+        let hc = this.el.components['hand-tracking-controls'];
+        let isSpidey = false, isFist = false;
+        if (hc && hc.bones && hc.bones[23]) {
+          let w = hc.bones[0].position;
+          let dI = w.distanceTo(hc.bones[8].position), dM = w.distanceTo(hc.bones[13].position);
+          let dR = w.distanceTo(hc.bones[18].position), dP = w.distanceTo(hc.bones[23].position);
+          isSpidey = (dI > 0.12 && dP > 0.12 && dM < 0.11 && dR < 0.11);
+          isFist = (dI < 0.10 && dM < 0.10 && dR < 0.10 && dP < 0.10);
+        }
+
+        let rigPos = document.getElementById('rig').object3D.position;
+        let vel = window.SpiderMonkeState.velocity;
+
+        if (this.currWorldPos.y <= 0.15 && this.handVel.y < -0.3) {
+          vel.set(-this.handVel.x * 1.35, Math.max(-this.handVel.y * 1.25, 2.5), -this.handVel.z * 1.35);
+          rigPos.y += 0.02;
+        }
+        let collidables = Array.from(document.querySelectorAll('.collidable')).map(el => el.object3D);
+        for (let dir of [new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0), new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1)]) {
+          this.raycaster.set(this.currWorldPos, dir);
+          this.raycaster.far = 0.18;
+          if (this.raycaster.intersectObjects(collidables, true).length > 0 && this.handVel.length() > 0.5) {
+            vel.copy(this.handVel).multiplyScalar(-1.3);
+            break;
+          }
+        }
+
+        let web = window.SpiderMonkeState[this.webKey];
+        let otherWeb = window.SpiderMonkeState[this.otherWebKey];
+        let lineEl = document.getElementById(this.data.hand + '-web-line');
+
+        if (isSpidey) {
+          if (!web.active) {
+            let shootDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.el.object3D.getWorldQuaternion(new THREE.Quaternion())).normalize();
+            this.raycaster.set(this.currWorldPos, shootDir);
+            this.raycaster.far = 45;
+            let hits = this.raycaster.intersectObjects(collidables, true);
+            if (hits.length > 0) {
+              web.active = true;
+              web.anchor.copy(hits[0].point);
+              web.length = rigPos.distanceTo(web.anchor);
+            }
+          } else {
+            let headPos = document.getElementById('head').object3D.getWorldPosition(new THREE.Vector3());
+            let pullSpeed = this.handVel.dot(new THREE.Vector3().subVectors(headPos, this.currWorldPos).normalize());
+            if (pullSpeed > 1.8) {
+              vel.copy(new THREE.Vector3().subVectors(web.anchor, rigPos).normalize()).multiplyScalar(18);
+              vel.y += 3.5;
+              web.active = false;
+            }
+          }
+        } else {
+          web.active = false;
+        }
+
+        if (isFist && otherWeb.active) {
+          vel.y = Math.max(vel.y + 8.5, 8.5);
+          otherWeb.active = false;
+        }
+
+        if (web.active && lineEl) {
+          lineEl.setAttribute('line', { start: this.currWorldPos, end: web.anchor, color: '#FFF' });
+        } else if (lineEl) {
+          lineEl.removeAttribute('line');
+        }
+      }
+    });
+  </script>
+</body>
+</html>
